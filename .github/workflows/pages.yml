@@ -1,0 +1,48 @@
+name: Test & deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the C++ server and run the engine tests
+        run: make && make test
+
+      - name: Check the JavaScript port matches the C++ engine
+        run: |
+          ./build/schedlab --port 8099 --data "$RUNNER_TEMP/schedlab-data" &
+          sleep 1
+          node tests/compare_engines.mjs http://127.0.0.1:8099 600
+
+      - name: Build the static site
+        run: make pages
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
